@@ -329,6 +329,23 @@ int run_batch_plan_test() {
     check(drafts_ahead(1, 2) == 1 && drafts_ahead(1, 8) == 2 && drafts_ahead(5, 8) == 5 && drafts_ahead(10, 8) == 7,
           "drafts_ahead clamps to [max(T, 2), most - 1]");
 
+    using basalt::program::serve::batch_copy_joint;
+    using basalt::program::serve::batch_copy_wins;
+    const auto near = [](const std::vector<double>& x, const std::vector<double>& y) {
+        if (x.size() != y.size()) return false;
+        for (size_t i = 0; i < x.size(); ++i)
+            if (std::abs(x[i] - y[i]) > 1e-9) return false;
+        return true;
+    };
+    check(near(batch_copy_joint({0.9, 0.5}, 0.0, 0), {0.9, 0.5}), "no matched text: the drafter's chances");
+    check(near(batch_copy_joint({}, 0.5, 3), {0.5, 0.25, 0.125}), "no drafts: the matched text's chances");
+    check(near(batch_copy_joint({0.95}, 0.75, 2), {0.95, 0.3625}), "a sure first draft keeps its price beside a longer copy");
+    check(!batch_copy_wins({0.95}, 0.75, 2, 1) && batch_copy_wins({0.95}, 0.75, 2, 2),
+          "the window's width decides between the draft and the copy");
+    check(near(batch_copy_joint({0.95, 0.095}, 0.75, 3), {0.95, 0.3921875, 0.3921875}),
+          "a row worth more than the one before it is averaged with it");
+    check(!batch_copy_wins({0.9, 0.8}, 0.5, 4, 2) && !batch_copy_wins({}, 0.5, 0, 3), "a weaker or empty copy is not taken");
+
     check(batch_shares({{0.9, 0.8, 0.7}}, 8) == Rows{8}, "one slot: its drafts' rows, then the rest of the cap");
     check(batch_shares({{0.9, 0.8, 0.7}, {0.3, 0.1}}, 8) == Rows{5, 3},
           "the likelier drafts take the rows first, then the leftover rows go round the slots");

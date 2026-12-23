@@ -260,16 +260,31 @@ bool Runtime::batch_round() {
             // the draft rows the windows' cost model prices best, taken in order of their chance
             const basalt::model::ModelSession& sess0 = slot_session(slots_in[0]);
             const int most = std::max(1, sess0.max_window());
-            std::vector<std::vector<double>> joint(slots_in.size());
+            std::vector<std::vector<double>> joint(slots_in.size()), drafted(slots_in.size());
+            std::vector<double> rate(slots_in.size(), 0.0);
+            std::vector<int> found(slots_in.size(), 0);
             for (int i = 0; i < n_local; ++i) {
                 const int b = slots_in[(size_t) i];
-                const BSlot& sl = bs[(size_t) b];
+                BSlot& sl = bs[(size_t) b];
                 const int own_lim = slot_session(b).window_limit(sl.p);
-                const int lim = (int) std::min<int64_t>(
-                    {(int64_t) sl.n_dr, (int64_t) most - 1, std::max<int64_t>(0, slot_context(b) - sl.p - 1),
+                const int room = (int) std::min<int64_t>(
+                    {(int64_t) most - 1, std::max<int64_t>(0, slot_context(b) - sl.p - 1),
                      own_lim > 0 ? (int64_t) std::max(0, own_lim - 1) : INT64_MAX});
                 double all = 1.0;
-                for (int k = 0; k < lim; ++k) joint[(size_t) i].push_back(all *= bpolicy->chance_rate(sl.dprob[k]));
+                for (int k = 0; k < std::min(sl.n_dr, room); ++k)
+                    drafted[(size_t) i].push_back(all *= bpolicy->chance_rate(sl.dprob[k]));
+                // the text's own continuation, where it agrees with the drafter's first token: a copied passage is worth
+                // its whole window whatever the drafter states
+                const bool one_row = !sl.pend.empty() || (o.prefill_only_cache && sl.produced == 0);
+                if (sl.sfx && !one_row && room > 0) {
+                    if ((size_t) room > sl.sbuf.size()) sl.sbuf.resize((size_t) room);
+                    const int k = sl.sfx->propose(room, sl.sbuf.data());
+                    if (k > 0 && (sl.n_dr == 0 || sl.sbuf[0] == sl.dr[0])) {
+                        found[(size_t) i] = k;
+                        rate[(size_t) i] = bpolicy->lookup_rate(sl.sfx->last_match());
+                    }
+                }
+                joint[(size_t) i] = batch_copy_joint(drafted[(size_t) i], rate[(size_t) i], found[(size_t) i]);
             }
             const auto trim_rows = [&](int r) { return sess0.window_rows_class(r); };
             const std::vector<int> share = dcost.shares(joint, most, cap, trim_rows);
@@ -277,6 +292,9 @@ bool Runtime::batch_round() {
             for (int i = 0; i < n_local; ++i) {
                 wins[(size_t) i].confident = true;
                 wins[(size_t) i].cost_planned = true;
+                const int tokens = share[(size_t) i] - 1;
+                const bool copy = batch_copy_wins(drafted[(size_t) i], rate[(size_t) i], found[(size_t) i], tokens);
+                wins[(size_t) i].copied = copy ? std::min(tokens, found[(size_t) i]) : 0;
                 slot_window_begin(slots_in[(size_t) i], wins[(size_t) i], share[(size_t) i]);
                 rows[(size_t) i] = wins[(size_t) i].T;
             }

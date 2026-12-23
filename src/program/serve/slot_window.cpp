@@ -58,7 +58,11 @@ void Runtime::slot_window_begin(int b, SlotWin& w, int limit) {
     w.from_grammar = false;
     w.n_neural = 0;
     w.match = 0;
-    if (sl.sfx && most >= 2) {   // a lookup proposal, as in the solo loop; a lone slot's long match may take the window from the drafts
+    if (const int copied = std::min(w.copied, most - 1); copied > 0) {   // the rows were priced for the matched text
+        w.T = 1 + sl.sfx->propose(copied, sl.sbuf.data());
+        w.match = sl.sfx->last_match();
+        w.from_sfx = true;
+    } else if (sl.sfx && most >= 2) {   // a lookup proposal, as in the solo loop; a lone slot's long match may take the window from the drafts
         const int64_t available = std::min<int64_t>(room, sl.max_new - sl.produced);
         const bool greedy = sp.greedy || sp.temperature <= 0.0f;
         const bool constrained = sl.guard && sl.guard->on();

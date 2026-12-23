@@ -25,6 +25,45 @@ inline int drafts_ahead(int T, int most) {
     return std::clamp(std::max(T, 2), 1, most - 1);
 }
 
+/// The tokens of the first `k` expected to be kept, for a drafter's drafts (drafted[i]: the chance drafts 0..i are all
+/// kept) and for `found` tokens of matched text each kept at `rate`.
+inline double batch_drafted_kept(const std::vector<double>& drafted, int k) {
+    double sum = 0.0;
+    for (int i = 0; i < std::min(k, (int) drafted.size()); ++i) sum += drafted[(size_t) i];
+    return sum;
+}
+inline double batch_copied_kept(double rate, int found, int k) {
+    double sum = 0.0, all = 1.0;
+    for (int i = 0; i < std::min(k, found); ++i) sum += all *= rate;
+    return sum;
+}
+
+/// Whether a window of `k` tokens past its anchor verifies the matched text rather than the drafter's drafts.
+inline bool batch_copy_wins(const std::vector<double>& drafted, double rate, int found, int k) {
+    return batch_copied_kept(rate, found, k) > batch_drafted_kept(drafted, k);
+}
+
+/// A slot's chances for a shared round that may verify either: what each further row adds to the better of the two at its
+/// width, with rising runs averaged so that the values never rise (the order the rows are shared in).
+inline std::vector<double> batch_copy_joint(const std::vector<double>& drafted, double rate, int found) {
+    std::vector<std::pair<double, int>> runs;   // a run's sum and length
+    const int n = std::max((int) drafted.size(), found);
+    double before = 0.0;
+    for (int k = 1; k <= n; ++k) {
+        const double best = std::max(batch_drafted_kept(drafted, k), batch_copied_kept(rate, found, k));
+        std::pair<double, int> run{best - before, 1};
+        before = best;
+        while (!runs.empty() && runs.back().first * run.second < run.first * runs.back().second) {
+            run = {run.first + runs.back().first, run.second + runs.back().second};
+            runs.pop_back();
+        }
+        runs.push_back(run);
+    }
+    std::vector<double> joint;
+    for (const auto& [sum, length] : runs) joint.insert(joint.end(), (size_t) length, sum / length);
+    return joint;
+}
+
 /// The most rows each active slot's window may take in a batch of `cap` rows. joint[i][k] is the chance slot i's drafts
 /// 0..k are all kept. With no more slots than rows, one pass serves them all: each slot takes one row, then each further
 /// row goes to the slot whose next draft is likeliest kept (the earlier slot on a tie), and rows no draft wants go round

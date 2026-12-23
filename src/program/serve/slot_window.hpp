@@ -40,6 +40,7 @@ struct SlotWin {
     bool emitted = false;    // the window's tokens are written (slot_window_emit)
     bool confident = false;   // a batch round's window of stated-chance drafts: the rows batch_confident_shares gave it
     bool cost_planned = false;   // a DraftCost-priced window: keep its share without own_window() shortening it
+    int copied = 0;              // tokens of the matched text the planner priced this window's rows for (0: none)
     // the decode gap warnings: the window's Scope time and the model's parts over it
     double win_ms = 0;
     bool have_parts = false;
