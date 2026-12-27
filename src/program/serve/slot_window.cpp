@@ -485,6 +485,8 @@ bool Runtime::slot_window_end(int b, SlotWin& w) {
         } else if (!w.from_sfx) {
             if (!w.from_grammar) bpolicy->observe_chances(w.chance, T, a);
             else if (w.n_neural > 0) bpolicy->observe_chances(w.chance, w.n_neural + 1, std::min(a, w.n_neural));
+        } else if (!w.from_grammar) {
+            bpolicy->observe_lookup(T, a, w.match);   // the shared round's time is not this slot's
         }
     }
     if (!basalt::core::diagnostics().draft_log.empty()) {

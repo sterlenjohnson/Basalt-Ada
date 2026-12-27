@@ -156,6 +156,15 @@ int run_draft_policy_test() {
         const float sure[7] = {0.99f, 0.99f, 0.99f, 0.99f, 0.99f, 0.99f, 0.99f};
         check(!p.choose_window(sure, 7, 5, 4).lookup, "drafter vs lookup: a failing short copy loses to sure drafts");
     }
+    {   // A shared round's lookup windows teach the rate without a round time.
+        DraftPolicy p(DraftPolicy::kMaxT), q(DraftPolicy::kMaxT);
+        const double prior = p.lookup_rate(4);
+        for (int i = 0; i < 50; ++i) p.observe_lookup(4, 0, 4);
+        check(p.lookup_rate(4) < 0.15 && p.lookup_rate(30) == q.lookup_rate(30), "shared rounds: a failing copy's rate falls");
+        check(p.cost_ms(4) == q.cost_ms(4), "shared rounds: no cost is learned");
+        q.observe_lookup(4, 0, 0);
+        check(q.lookup_rate(4) == prior, "shared rounds: a series trains no rate");
+    }
     {   // The cost of a second row is 0.35. Both near ties are inside the 1.5% rate band.
         DraftPolicy p(DraftPolicy::kMaxT, 0.03, true, 1.0, true);
         DraftPolicy ordinary(DraftPolicy::kMaxT), fixed(DraftPolicy::kMaxT, 0.03, false, 1.0, true);

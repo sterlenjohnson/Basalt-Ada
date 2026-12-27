@@ -280,15 +280,19 @@ void DraftPolicy::observe(bool lookup, int t, int accepted, int match, double ro
     t = std::clamp(t, 1, kMaxT);
     observe_cost(t, round_ms);
     if (lookup) {
-        if (!match) return;   // a series has no suffix match to train
-        const int b = bucket(match);
-        ok_[b] = kDecay * ok_[b] + accepted;
-        bad_[b] = kDecay * bad_[b] + (accepted < t - 1 ? 1.0 : 0.0);
+        observe_lookup(t, accepted, match);
     } else {
         const double got = accepted + 1.0;
         mtp_tok_[t] = mtp_n_[t] > 0 ? (1.0 - kTokAlpha) * mtp_tok_[t] + kTokAlpha * got : got;
         mtp_n_[t] += 1.0;
     }
+}
+
+void DraftPolicy::observe_lookup(int t, int accepted, int match) {
+    if (!match) return;   // a series has no suffix match to train
+    const int b = bucket(match);
+    ok_[b] = kDecay * ok_[b] + accepted;
+    bad_[b] = kDecay * bad_[b] + (accepted < std::min(t, kMaxT) - 1 ? 1.0 : 0.0);
 }
 
 bool DraftPolicy::draft_next() {
